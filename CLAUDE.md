@@ -63,6 +63,7 @@ When SketchUp was started with `--bridge`, the `evaluate_ruby` tool from the `sk
 - To see the model, save a screenshot with `Sketchup.active_model.active_view.write_image(filename: path, width: 1200, height: 800, antialias: true)`, then read the image.
 - To try out API behaviour without leaving anything behind, make the changes inside an operation and end it with `model.abort_operation` rather than `commit_operation`.
 - To fix up something you just created, so that one undo still removes all of it, start the follow-up with a transparent operation: `model.start_operation(name, true, false, true)`.
+- SketchUp 2014 to 2018 are too old for this bridge. The launcher starts them with a smaller one, the legacy bridge, which only runs code: it has no MCP tools and doesn't refuse a model that was switched. Send code to it with `ruby tools/sketchup-bridge/legacy/client.rb`. See the "Legacy bridge" section of [tools/sketchup-bridge/README.md](tools/sketchup-bridge/README.md).
 
 ### Debugging
 

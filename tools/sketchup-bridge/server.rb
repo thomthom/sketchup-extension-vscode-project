@@ -18,7 +18,8 @@ require_relative 'status'
 
 module SketchUpBridge
 
-  PORT = 7200 # Keep in sync with client.rb.
+  # Keep in sync with client.rb, and with the message in ../debug-sketchup.rb.
+  PORT = 7200
 
   # How often to check for new connections and incoming data.
   POLL_INTERVAL = 0.05
@@ -163,8 +164,9 @@ module SketchUpBridge
       value = TOPLEVEL_BINDING.eval(code, '(bridge)', 1)
       { success: true, result: text(value.inspect), output: text(output.string) }
     rescue Exception => error # rubocop:disable Lint/RescueException
-      # Exception rather than StandardError, to report syntax errors, and to
-      # stop `exit` from closing SketchUp.
+      # Exception rather than StandardError, so that a syntax error or `exit`
+      # is reported back too. SketchUp traps `exit` itself, but not `exit!`,
+      # which closes SketchUp without a reply.
       failure("#{error.class}: #{error.message}", backtrace(error), output.string)
     ensure
       $stdout = stdout

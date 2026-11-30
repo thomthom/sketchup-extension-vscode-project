@@ -7,7 +7,7 @@ It is a development tool, for use while working on an extension. Nothing here is
 ## Prerequisites
 
 - **Ruby 2.7 or newer on `PATH`**, for the launcher and the MCP server. No gems are needed.
-- **SketchUp 2019 or newer.** From SketchUp 2024 the launcher starts the debugger along with the bridge. Older versions don't bundle the `debug` gem that needs, so they are started with the bridge only.
+- **SketchUp 2019 or newer.** From SketchUp 2024 the launcher starts the debugger along with the bridge. Older versions don't bundle the `debug` gem that needs, so they are started with the bridge only. SketchUp 2014 to 2018 get the [legacy bridge](#legacy-bridge) instead, which only runs code.
 - **Your extension, loaded by SketchUp when it starts**, from the source folder you work in. The recommended way is [Extension Sources](https://extensions.sketchup.com/extension/a9f18009-29cc-4c43-a0a7-e018e7a6563b/extension-sources): install it from the Extension Warehouse, and add the folder that holds your extension's registration file, such as this project's `src`, in its dialog. Its source code is [on GitHub](https://github.com/thomthom/extension-sources). Any other way of loading the extension works too. The bridge only looks at whether it is loaded.
 - **For `run_tests`: [TestUp](https://github.com/SketchUp/testup-2) 2.6 or newer**, also loaded when SketchUp starts. Install the RBZ from its [Releases page](https://github.com/SketchUp/testup-2/releases). Or clone the repository, set it up from source as TestUp's README describes, and add the clone's `src` folder in Extension Sources.
 
@@ -80,18 +80,53 @@ Tests run in the active model, and many start by clearing it. So `run_tests` ref
 
 A test that opens a model file, while the current one has unsaved changes, makes SketchUp ask whether to save them. SketchUp is frozen until that is answered. Tests usually close the model first, with `model.close(true)`.
 
+## Legacy bridge
+
+SketchUp 2014 to 2018 have a Ruby that is too old for the bridge's code, so the launcher starts them with a smaller bridge of their own. It is for looking into how an old version behaves, such as a crash that only happens there.
+
+```sh
+ruby tools/debug-sketchup.rb 2014 --bridge
+ruby tools/sketchup-bridge/legacy/client.rb "Sketchup.version"
+ruby tools/sketchup-bridge/legacy/client.rb < script.rb
+ruby tools/sketchup-bridge/legacy/client.rb --timeout 60 < script.rb
+```
+
+The Ruby Console shows `SketchUp legacy bridge: listening on 127.0.0.1:7201`. It listens on its own port, so it can run next to the bridge in a newer SketchUp, to compare the two.
+
+Code runs the way [How the code runs](#how-the-code-runs) describes. The [protocol](#protocol) is the same on port 7201, except that the reply has no `model` and `model_changed`, and that a description line is run as the comment it is. Everything else is left out:
+
+- **None of what [Whose model it is](#whose-model-it-is) describes.** There is no frame in the viewport, no notice of which model is active, and no refusal when the model was switched. Code runs in whatever model is active, so only use it in a SketchUp instance without work of your own.
+- **No MCP tools, and no `run_tests`.** The agent uses `legacy/client.rb` from a terminal.
+
+**Narrowing down a crash.** A crash takes the Ruby Console with it, so the bridge writes every request to a log file before it runs it, and whether it returned or raised afterwards. The file is `sketchup-bridge-legacy.log` in the temporary folder. The Ruby Console shows its full path when the bridge starts, and `SketchUpBridge::Legacy::LOG_PATH` returns it. Code sent through the bridge can add lines to it with `SketchUpBridge::Legacy.log('before commit')`. The file is appended to and never emptied, so delete it when it has grown.
+
+The client's exit status tells how a call ended. The time limit is 20 seconds, unless `--timeout` says otherwise.
+
+| Status | Meaning                                                                |
+| ------ | ---------------------------------------------------------------------- |
+| 0      | The code returned                                                      |
+| 1      | The code raised an error                                               |
+| 2      | No bridge is listening                                                 |
+| 3      | The connection closed without a reply, so SketchUp most likely crashed |
+| 4      | No reply within the time limit                                         |
+
+Code that never returns stops the bridge, and SketchUp has to be restarted. That includes a call that SketchUp abandons without an error, as SketchUp 2014 does with `start_operation` when a model observer removes itself in `onTransactionStart`. So send one step per call, and the log shows which step was the last.
+
+The legacy bridge has been used on Windows only, in SketchUp 2014 and 2018.
 
 ## Files
 
-| File             | Runs in     | Purpose                                                                      |
-| ---------------- | ----------- | ---------------------------------------------------------------------------- |
-| `server.rb`      | SketchUp    | Listens for code and evaluates it                                            |
-| `model_watch.rb` | SketchUp    | Keeps track of which model is active, for the notice in every reply          |
-| `overlay.rb`     | SketchUp    | The frame in the viewport                                                    |
-| `status.rb`      | SketchUp    | What the frame says the agent is doing, or did last                          |
-| `mcp_server.rb`  | The agent   | Provides the `evaluate_ruby` and `run_tests` tools, through the bridge       |
-| `run_tests.rb`   | SketchUp    | The part of `run_tests` that runs inside SketchUp; loaded again on every run |
-| `client.rb`      | Terminal    | Sends code from the command line; used by `mcp_server.rb`                    |
+| File               | Runs in     | Purpose                                                                      |
+| ------------------ | ----------- | ---------------------------------------------------------------------------- |
+| `server.rb`        | SketchUp    | Listens for code and evaluates it                                            |
+| `model_watch.rb`   | SketchUp    | Keeps track of which model is active, for the notice in every reply          |
+| `overlay.rb`       | SketchUp    | The frame in the viewport                                                    |
+| `status.rb`        | SketchUp    | What the frame says the agent is doing, or did last                          |
+| `mcp_server.rb`    | The agent   | Provides the `evaluate_ruby` and `run_tests` tools, through the bridge       |
+| `run_tests.rb`     | SketchUp    | The part of `run_tests` that runs inside SketchUp; loaded again on every run |
+| `client.rb`        | Terminal    | Sends code from the command line; used by `mcp_server.rb`                    |
+| `legacy/server.rb` | SketchUp    | The legacy bridge, for SketchUp 2014 to 2018                                 |
+| `legacy/client.rb` | Terminal    | Sends code to the legacy bridge from the command line                        |
 
 ## Protocol
 

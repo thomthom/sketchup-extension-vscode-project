@@ -22,12 +22,23 @@
 # SURubyDebugger.dll/dylib and the `rdebug-ide` protocol instead.
 #
 # With `--bridge`, SketchUp 2019 to 2023 are started with the bridge only.
+# SketchUp 2014 to 2018 can't run the bridge's code, and are started with a
+# smaller bridge written for their Ruby, in tools/sketchup-bridge/legacy.
 
 # The oldest version that bundles the `debug` gem.
 OLDEST_WITH_DEBUGGER = 2024
 
 # The oldest version with a Ruby that runs the bridge's code, which is Ruby 2.5.
 OLDEST_WITH_BRIDGE = 2019
+
+# The first version with Ruby 2.0, which the code of the legacy bridge in
+# sketchup-bridge/legacy needs.
+OLDEST_WITH_LEGACY_BRIDGE = 2014
+
+# Only used to tell the user which port to expect. Each bridge sets its own
+# port, in sketchup-bridge/server.rb and sketchup-bridge/legacy/server.rb.
+BRIDGE_PORT = 7200
+LEGACY_BRIDGE_PORT = 7201
 
 # Avoid 7000: macOS AirPlay Receiver listens there, and 7000-7009 is the
 # registered AFS range, so the debug server cannot bind it.
@@ -47,17 +58,20 @@ year = raw_version.length <= 2 ? "20#{raw_version}" : raw_version
 version = year.to_i
 
 debugger = version >= OLDEST_WITH_DEBUGGER
-unless debugger || (bridge && version >= OLDEST_WITH_BRIDGE)
+legacy_bridge = bridge && version < OLDEST_WITH_BRIDGE
+unless debugger || (bridge && version >= OLDEST_WITH_LEGACY_BRIDGE)
   warn "SketchUp #{year} is not supported. The debugger requires SketchUp " \
        "#{OLDEST_WITH_DEBUGGER} or newer, because older versions do not bundle " \
-       "the `debug` gem. With `--bridge`, SketchUp #{OLDEST_WITH_BRIDGE} or " \
-       'newer is started without the debugger.'
+       "the `debug` gem. With `--bridge`, SketchUp #{OLDEST_WITH_LEGACY_BRIDGE} " \
+       'or newer is started without the debugger.'
   exit(1)
 end
 
 # SketchUp runs only one -RubyStartup file, so the bridge's server loads the
 # debug bootstrap itself.
-startup = if bridge
+startup = if legacy_bridge
+            File.expand_path('sketchup-bridge/legacy/server.rb', __dir__)
+          elsif bridge
             File.expand_path('sketchup-bridge/server.rb', __dir__)
           else
             File.expand_path('su_debug_bootstrap.rb', __dir__)
@@ -104,7 +118,11 @@ else
   puts "Launching SketchUp #{year} without the debugger, which requires " \
        "SketchUp #{OLDEST_WITH_DEBUGGER} or newer."
 end
-puts 'The eval bridge will listen on port 7200.' if bridge
+if legacy_bridge
+  puts "The legacy eval bridge will listen on port #{LEGACY_BRIDGE_PORT}."
+elsif bridge
+  puts "The eval bridge will listen on port #{BRIDGE_PORT}."
+end
 
 arguments = ['-RubyStartup', startup]
 # The port is passed in Ruby's ARGV via -RubyStartupArg rather than in the
