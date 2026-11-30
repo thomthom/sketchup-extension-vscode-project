@@ -7,7 +7,7 @@ It is a development tool, for use while working on an extension. Nothing here is
 ## Prerequisites
 
 - **Ruby 2.7 or newer on `PATH`**, for the launcher and the MCP server. No gems are needed.
-- **SketchUp 2024 or newer**, which is what the launcher accepts. It starts the debugger along with the bridge, and older versions don't bundle the `debug` gem that needs.
+- **SketchUp 2019 or newer.** From SketchUp 2024 the launcher starts the debugger along with the bridge. Older versions don't bundle the `debug` gem that needs, so they are started with the bridge only.
 - **Your extension, loaded by SketchUp when it starts**, from the source folder you work in. The recommended way is [Extension Sources](https://extensions.sketchup.com/extension/a9f18009-29cc-4c43-a0a7-e018e7a6563b/extension-sources): install it from the Extension Warehouse, and add the folder that holds your extension's registration file, such as this project's `src`, in its dialog. Its source code is [on GitHub](https://github.com/thomthom/extension-sources). Any other way of loading the extension works too. The bridge only looks at whether it is loaded.
 - **For `run_tests`: [TestUp](https://github.com/SketchUp/testup-2) 2.6 or newer**, also loaded when SketchUp starts. Install the RBZ from its [Releases page](https://github.com/SketchUp/testup-2/releases). Or clone the repository, set it up from source as TestUp's README describes, and add the clone's `src` folder in Extension Sources.
 
@@ -23,7 +23,7 @@ When TestUp or the extension isn't loaded, `run_tests` says so, and gives these 
    ruby tools/debug-sketchup.rb 2026 --bridge
    ```
 
-   The Ruby Console shows `SketchUp bridge: listening on 127.0.0.1:7200`. The debugger is started as well, so you can still attach to SketchUp as described in [DEBUGGING.md](../../DEBUGGING.md).
+   The Ruby Console shows `SketchUp bridge: listening on 127.0.0.1:7200`. From SketchUp 2024 the debugger is started as well, so you can still attach to SketchUp as described in [DEBUGGING.md](../../DEBUGGING.md).
 
    The viewport gets an orange frame with the text "AI agent may change this model". See [Whose model it is](#whose-model-it-is).
 

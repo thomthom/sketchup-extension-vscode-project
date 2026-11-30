@@ -17,11 +17,17 @@
 # extensions, so this cannot be used to debug extension startup - see
 # DEBUGGING.md for that case.
 #
-# Requires SketchUp 2024 or newer. For older versions use a commit from before
-# this project dropped support for them; those need SURubyDebugger.dll/dylib and
-# the `rdebug-ide` protocol instead.
+# The debugger requires SketchUp 2024 or newer. For older versions use a commit
+# from before this project dropped support for them; those need
+# SURubyDebugger.dll/dylib and the `rdebug-ide` protocol instead.
+#
+# With `--bridge`, SketchUp 2019 to 2023 are started with the bridge only.
 
-OLDEST_SUPPORTED = 2024
+# The oldest version that bundles the `debug` gem.
+OLDEST_WITH_DEBUGGER = 2024
+
+# The oldest version with a Ruby that runs the bridge's code, which is Ruby 2.5.
+OLDEST_WITH_BRIDGE = 2019
 
 # Avoid 7000: macOS AirPlay Receiver listens there, and 7000-7009 is the
 # registered AFS range, so the debug server cannot bind it.
@@ -40,9 +46,12 @@ end
 year = raw_version.length <= 2 ? "20#{raw_version}" : raw_version
 version = year.to_i
 
-if version < OLDEST_SUPPORTED
-  warn "SketchUp #{year} is not supported. SketchUp #{OLDEST_SUPPORTED} or newer " \
-       'is required, because older versions do not bundle the `debug` gem.'
+debugger = version >= OLDEST_WITH_DEBUGGER
+unless debugger || (bridge && version >= OLDEST_WITH_BRIDGE)
+  warn "SketchUp #{year} is not supported. The debugger requires SketchUp " \
+       "#{OLDEST_WITH_DEBUGGER} or newer, because older versions do not bundle " \
+       "the `debug` gem. With `--bridge`, SketchUp #{OLDEST_WITH_BRIDGE} or " \
+       'newer is started without the debugger.'
   exit(1)
 end
 
@@ -88,13 +97,20 @@ unless File.exist?(sketchup)
   exit(1)
 end
 
-puts "Launching SketchUp #{year} with the debugger listening on port #{port}."
-puts 'Attach with the "Attach to SketchUp" launch configuration.'
+if debugger
+  puts "Launching SketchUp #{year} with the debugger listening on port #{port}."
+  puts 'Attach with the "Attach to SketchUp" launch configuration.'
+else
+  puts "Launching SketchUp #{year} without the debugger, which requires " \
+       "SketchUp #{OLDEST_WITH_DEBUGGER} or newer."
+end
 puts 'The eval bridge will listen on port 7200.' if bridge
 
+arguments = ['-RubyStartup', startup]
 # The port is passed in Ruby's ARGV via -RubyStartupArg rather than in the
-# environment, so it does not matter how SketchUp gets launched.
-startup_arg = "su_debug:port=#{port}"
+# environment, so it does not matter how SketchUp gets launched. Without a port
+# the debug bootstrap does nothing.
+arguments.push('-RubyStartupArg', "su_debug:port=#{port}") if debugger
 
 # Pass arguments as an array so paths containing spaces need no quoting.
 if mac
@@ -125,11 +141,11 @@ if mac
   ruby_framework = File.join(sketchup, 'Contents/Frameworks/Ruby.framework/Versions/Current')
   launched = system('open', '-n', '-a', sketchup,
                     '--env', "DYLD_LIBRARY_PATH=#{ruby_framework}",
-                    '--args', '-RubyStartup', startup, '-RubyStartupArg', startup_arg)
+                    '--args', *arguments)
   unless launched
     warn "`open` failed to launch SketchUp #{year}."
     exit(1)
   end
 else
-  spawn(sketchup, '-RubyStartup', startup, '-RubyStartupArg', startup_arg)
+  spawn(sketchup, *arguments)
 end
