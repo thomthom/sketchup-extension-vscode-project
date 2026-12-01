@@ -180,7 +180,7 @@ module SketchUpBridge
     def self.call_tool
       text, error = yield
       tool_result(text, error: error)
-    rescue NotRunning => error
+    rescue NotRunning, InvalidPort => error
       tool_result(error.message, error: true)
     rescue StandardError => error
       tool_result("Could not talk to the SketchUp bridge: #{error.class}: #{error.message}", error: true)

@@ -45,6 +45,21 @@ On an error it prints the message and backtrace to stderr, and exits with status
 
 `--description` is optional. It is what the frame in the viewport shows while the code runs; see [Whose model it is](#whose-model-it-is).
 
+## A second SketchUp instance
+
+Each bridge listens on its own port. To run a second instance with the bridge, give it another port, and its own debugger port:
+
+```sh
+ruby tools/debug-sketchup.rb 2026 7151 --bridge-port 7203
+ruby tools/sketchup-bridge/client.rb --port 7203 "Sketchup.version"
+```
+
+An agent can use this to work in an instance of its own while you work in yours.
+
+The MCP server talks to the port in the environment variable `SKETCHUP_BRIDGE_PORT`, and `client.rb` does too when it gets no `--port`. A second entry in `.mcp.json` with that variable set gives the agent the tools for the second instance. With the variable set, `--bridge` alone starts the bridge on that port.
+
+The [legacy bridge](#legacy-bridge) always listens on port 7201.
+
 ## How the code runs
 
 - On SketchUp's main thread, at top level, like the Ruby Console. Local variables persist between calls.
@@ -130,7 +145,7 @@ The legacy bridge has been used on Windows only, in SketchUp 2014 and 2018.
 
 ## Protocol
 
-Connect to `127.0.0.1:7200`, send the code as UTF-8, then close the sending side of the connection. The bridge replies with one JSON object and closes the connection:
+Connect to `127.0.0.1:7200`, or to the port the bridge was started on, send the code as UTF-8, then close the sending side of the connection. The bridge replies with one JSON object and closes the connection:
 
 ```json
 { "success": true, "result": "42", "output": "hello\n", "model": { "title": "", "path": "", "modified": false }, "model_changed": false }
@@ -159,7 +174,7 @@ Results and output are cut off at 50,000 characters. A connection that hasn't fi
 
 ## Limitations
 
-- **One instance at a time.** The port is fixed, so a second SketchUp instance started with the bridge reports that the port is in use.
+- **One instance per port.** A second SketchUp instance started with the bridge on the same port reports that the port is in use. See [A second SketchUp instance](#a-second-sketchup-instance).
 - **Not while code is running.** The bridge doesn't answer while SketchUp is busy, including while a modal dialog is open.
 - **The refusal is a question, not a lock.** After a model is switched, one call is refused, and the agent is told to ask you. Nothing stops the same call from being sent again.
 - **The bridge can't tell who switched the model.** It only knows that it didn't happen while code from the bridge was running. A switch that such code sets off for later, with a timer for instance, counts as made outside the bridge.

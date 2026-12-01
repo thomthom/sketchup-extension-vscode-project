@@ -8,6 +8,9 @@
 # Protocol: connect to 127.0.0.1:7200, send the code, then half-close the
 # connection. The server replies with a single JSON object and closes it. The
 # code can be preceded by a line saying what it is for.
+#
+# `--bridge-port` of the launcher sets another port, so that the bridges of two
+# SketchUp instances can run next to each other.
 
 require 'json'
 require 'socket'
@@ -19,7 +22,12 @@ require_relative 'status'
 module SketchUpBridge
 
   # Keep in sync with client.rb, and with the message in ../debug-sketchup.rb.
-  PORT = 7200
+  DEFAULT_PORT = 7200
+
+  # The launcher sets this environment variable for `--bridge-port`. client.rb
+  # reads the same variable. Keep in sync with both.
+  PORT_VARIABLE = 'SKETCHUP_BRIDGE_PORT'.freeze
+  PORTS = (1..65_535).freeze
 
   # How often to check for new connections and incoming data.
   POLL_INTERVAL = 0.05
@@ -50,18 +58,35 @@ module SketchUpBridge
 
   Request = Struct.new(:socket, :buffer, :started)
 
+  # @return [Integer]
+  def self.port
+    @port ||= begin
+      value = ENV[PORT_VARIABLE].to_s
+      if value.match?(/\A\d+\z/) && PORTS.cover?(value.to_i)
+        value.to_i
+      else
+        # An empty variable counts as one that is not set.
+        unless value.empty?
+          puts "SketchUp bridge: ignoring #{PORT_VARIABLE}=#{value.inspect}, which is not a " \
+               "port number from #{PORTS.min} to #{PORTS.max}"
+        end
+        DEFAULT_PORT
+      end
+    end
+  end
+
   def self.start
     return if @server
 
-    @server = TCPServer.new('127.0.0.1', PORT)
+    @server = TCPServer.new('127.0.0.1', port)
     @requests = []
     @busy = false
     UI.start_timer(POLL_INTERVAL, true) { poll }
     ModelWatch.start
     show_frame
-    puts "SketchUp bridge: listening on 127.0.0.1:#{PORT}"
+    puts "SketchUp bridge: listening on 127.0.0.1:#{port}"
   rescue SystemCallError => error
-    puts "SketchUp bridge: could not listen on port #{PORT}: #{error.message}"
+    puts "SketchUp bridge: could not listen on port #{port}: #{error.message}"
   end
 
   # Shows in the viewport that this instance is driven through the bridge. The

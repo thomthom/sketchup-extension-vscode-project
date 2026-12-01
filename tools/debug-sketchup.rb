@@ -1,11 +1,15 @@
 # Helper script to launch SketchUp with Ruby debugging enabled.
 #
-#   ruby tools/debug-sketchup.rb <version> [port] [--bridge]
+#   ruby tools/debug-sketchup.rb <version> [port] [--bridge] [--bridge-port PORT]
 #
 # The version may be given as either `2026` or `26`.
 #
 # `--bridge` also starts the eval bridge in tools/sketchup-bridge, which lets
 # an AI agent run Ruby in SketchUp. See tools/sketchup-bridge/README.md.
+#
+# `--bridge-port PORT` starts the bridge on another port than 7200, so that it
+# can run next to the bridge of another SketchUp instance. Give that instance
+# its own debugger port as well.
 #
 # SketchUp is launched with `-RubyStartup` pointing at
 # tools/su_debug_bootstrap.rb, which starts the `debug` gem's server, and with
@@ -36,20 +40,43 @@ OLDEST_WITH_BRIDGE = 2019
 OLDEST_WITH_LEGACY_BRIDGE = 2014
 
 # Only used to tell the user which port to expect. Each bridge sets its own
-# port, in sketchup-bridge/server.rb and sketchup-bridge/legacy/server.rb.
+# default port, in sketchup-bridge/server.rb and sketchup-bridge/legacy/server.rb.
 BRIDGE_PORT = 7200
 LEGACY_BRIDGE_PORT = 7201
+
+# The bridge listens on the port in this environment variable, and its client
+# connects to it. Keep in sync with sketchup-bridge/server.rb and
+# sketchup-bridge/client.rb.
+BRIDGE_PORT_VARIABLE = 'SKETCHUP_BRIDGE_PORT'.freeze
+PORTS = (1..65_535).freeze
+
+USAGE = 'Usage: ruby tools/debug-sketchup.rb <version> [port] [--bridge] [--bridge-port PORT]'.freeze
 
 # Avoid 7000: macOS AirPlay Receiver listens there, and 7000-7009 is the
 # registered AFS range, so the debug server cannot bind it.
 DEFAULT_PORT = '7150'
 
-bridge = !ARGV.delete('--bridge').nil?
+bridge_port = nil
+bridge_port_source = '--bridge-port'
+bridge_port_index = ARGV.index('--bridge-port')
+bridge_port = ARGV.slice!(bridge_port_index, 2)[1].to_s if bridge_port_index
+# Asking for a port asks for the bridge.
+bridge = !ARGV.delete('--bridge').nil? || !bridge_port.nil?
+# An empty variable counts as one that is not set.
+if bridge && bridge_port.nil? && !ENV[BRIDGE_PORT_VARIABLE].to_s.empty?
+  bridge_port = ENV[BRIDGE_PORT_VARIABLE]
+  bridge_port_source = "The environment variable #{BRIDGE_PORT_VARIABLE}"
+end
+if bridge_port && !(bridge_port.match?(/\A\d+\z/) && PORTS.cover?(bridge_port.to_i))
+  warn "#{bridge_port_source} must be a port number from #{PORTS.min} to #{PORTS.max}, " \
+       "and is #{bridge_port.inspect}."
+  exit(1)
+end
 raw_version = ARGV[0].to_s
 port = (ARGV[1] || ENV['RUBY_DEBUG_PORT'] || DEFAULT_PORT).to_s
 
 if raw_version.empty?
-  warn 'Usage: ruby tools/debug-sketchup.rb <version> [port] [--bridge]'
+  warn USAGE
   exit(1)
 end
 
@@ -64,6 +91,11 @@ unless debugger || (bridge && version >= OLDEST_WITH_LEGACY_BRIDGE)
        "#{OLDEST_WITH_DEBUGGER} or newer, because older versions do not bundle " \
        "the `debug` gem. With `--bridge`, SketchUp #{OLDEST_WITH_LEGACY_BRIDGE} " \
        'or newer is started without the debugger.'
+  exit(1)
+end
+if legacy_bridge && bridge_port_index
+  warn "SketchUp #{year} is started with the legacy bridge, which always " \
+       "listens on port #{LEGACY_BRIDGE_PORT}."
   exit(1)
 end
 
@@ -121,7 +153,7 @@ end
 if legacy_bridge
   puts "The legacy eval bridge will listen on port #{LEGACY_BRIDGE_PORT}."
 elsif bridge
-  puts "The eval bridge will listen on port #{BRIDGE_PORT}."
+  puts "The eval bridge will listen on port #{bridge_port || BRIDGE_PORT}."
 end
 
 arguments = ['-RubyStartup', startup]
@@ -129,6 +161,12 @@ arguments = ['-RubyStartup', startup]
 # environment, so it does not matter how SketchUp gets launched. Without a port
 # the debug bootstrap does nothing.
 arguments.push('-RubyStartupArg', "su_debug:port=#{port}") if debugger
+
+# The port of the bridge is passed in the environment, because SketchUp only
+# honours the last -RubyStartupArg, and whatever else reads that argument
+# expects the debugger's options alone.
+environment = {}
+environment[BRIDGE_PORT_VARIABLE] = bridge_port if bridge_port && !legacy_bridge
 
 # Pass arguments as an array so paths containing spaces need no quoting.
 if mac
@@ -157,13 +195,13 @@ if mac
   # LaunchServices has taken over, SketchUp is reparented to launchd and is
   # unaffected by anything happening to this script.
   ruby_framework = File.join(sketchup, 'Contents/Frameworks/Ruby.framework/Versions/Current')
-  launched = system('open', '-n', '-a', sketchup,
-                    '--env', "DYLD_LIBRARY_PATH=#{ruby_framework}",
-                    '--args', *arguments)
+  environment['DYLD_LIBRARY_PATH'] = ruby_framework
+  variables = environment.flat_map { |name, value| ['--env', "#{name}=#{value}"] }
+  launched = system('open', '-n', '-a', sketchup, *variables, '--args', *arguments)
   unless launched
     warn "`open` failed to launch SketchUp #{year}."
     exit(1)
   end
 else
-  spawn(sketchup, *arguments)
+  spawn(environment, sketchup, *arguments)
 end

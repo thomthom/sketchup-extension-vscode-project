@@ -32,6 +32,9 @@ ruby tools/debug-sketchup.rb <version> [port]   # e.g., ruby tools/debug-sketchu
 
 # The same, plus the bridge that lets an AI agent run Ruby in SketchUp
 ruby tools/debug-sketchup.rb <version> --bridge
+
+# A second instance with the bridge, next to one that is already running
+ruby tools/debug-sketchup.rb <version> 7151 --bridge-port 7203
 ```
 
 ## Architecture
@@ -63,6 +66,7 @@ When SketchUp was started with `--bridge`, the `evaluate_ruby` tool from the `sk
 - To see the model, save a screenshot with `Sketchup.active_model.active_view.write_image(filename: path, width: 1200, height: 800, antialias: true)`, then read the image.
 - To try out API behaviour without leaving anything behind, make the changes inside an operation and end it with `model.abort_operation` rather than `commit_operation`.
 - To fix up something you just created, so that one undo still removes all of it, start the follow-up with a transparent operation: `model.start_operation(name, true, false, true)`.
+- To work in a SketchUp instance of your own next to the user's, start it on another port with `--bridge-port`, and send code to it with `ruby tools/sketchup-bridge/client.rb --port <port>`. See the "A second SketchUp instance" section of [tools/sketchup-bridge/README.md](tools/sketchup-bridge/README.md).
 - SketchUp 2014 to 2018 are too old for this bridge. The launcher starts them with a smaller one, the legacy bridge, which only runs code: it has no MCP tools and doesn't refuse a model that was switched. Send code to it with `ruby tools/sketchup-bridge/legacy/client.rb`. See the "Legacy bridge" section of [tools/sketchup-bridge/README.md](tools/sketchup-bridge/README.md).
 
 ### Debugging
