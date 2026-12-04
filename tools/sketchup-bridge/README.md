@@ -106,7 +106,7 @@ Three tools work with [SpeedUp](https://github.com/SketchUp/speedup), which prof
 
 Tests are named like `PR_Mesh` or `PR_Mesh#profile_subdivide`, with or without their namespace, and with or without the `profile_` prefix. Without names, every class in the folder runs. The test files are loaded again on every run, and `reload` loads the extension's code again, as for `run_tests`. Loading a file again doesn't remove what it no longer defines, so a profile test class or test that you rename or delete is still found, and still runs, until SketchUp is restarted.
 
-The results are text, with the figures. The agent is told to draw a chart of them in the conversation only when you ask for one, or after asking you, and not for every run. With `show_window`, `run_profile` also opens SpeedUp's Profiling Results window in SketchUp, with its reports, such as the flame graph. That is for a single run only, and the agent is told to use it only when you ask.
+The results are text, with the figures. When you ask for a chart of a single run, `run_profile` also returns one, as HTML, and the agent is told to show it in the conversation as it is. The chart is the same every time: the hot path as bars of self time and time in calls, in percent of the run, with the hot spot marked. With `show_window`, `run_profile` also opens SpeedUp's Profiling Results window in SketchUp, with its reports, such as the flame graph. That is for a single run only, and the agent is told to use it only when you ask.
 
 Profile tests and benchmarks are refused in the same cases as tests, with the same overrides; see [Running TestUp tests](#running-testup-tests). A run of any of these tools, or of `run_tests`, counts as the previous run for the others. Code given to `run_profile` is not refused for unsaved changes, because it runs the way `evaluate_ruby` runs code: at top level, where it can use the local variables of earlier calls. Like `evaluate_ruby`, it is refused once after the model was switched. Its profile begins with the code itself, as when `SpeedUp.profile` is called from the Ruby Console, and its lines show as `(bridge):1` and so on.
 
@@ -158,6 +158,7 @@ The legacy bridge has been used on Windows only, in SketchUp 2014 and 2018.
 | `model_guard.rb`    | SketchUp  | Refuses tests, profile tests and benchmarks in a model that may hold the user's work     |
 | `extension_code.rb` | SketchUp  | Checks that the extension is loaded, and loads its code again for `reload`               |
 | `setup_help.rb`     | SketchUp  | What the tools tell the agent when something they need isn't loaded                      |
+| `profile_chart.rb`  | The agent | The chart of a profile run that `run_profile` returns                                    |
 | `client.rb`         | Terminal  | Sends code from the command line; used by `mcp_server.rb`                                |
 | `legacy/server.rb`  | SketchUp  | The legacy bridge, for SketchUp 2014 to 2018                                             |
 | `legacy/client.rb`  | Terminal  | Sends code to the legacy bridge from the command line                                    |

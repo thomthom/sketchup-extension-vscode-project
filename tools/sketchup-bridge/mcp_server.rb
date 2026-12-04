@@ -9,6 +9,7 @@
 
 require 'json'
 require_relative 'client'
+require_relative 'profile_chart'
 
 module SketchUpBridge
   module MCPServer
@@ -202,9 +203,11 @@ module SketchUpBridge
         A single run reports all of its figures. Several runs report one line
         each, so profile a single test for the details.
 
-        The result is text. When a chart would help, draw one in the
-        conversation from the figures, but ask the user first, or do it when
-        they ask. Don't chart every run, and never a run of many tests unasked.
+        The result is text. When the user asks for a chart of a single run,
+        pass `chart`: the result then also holds the chart, as HTML, in a part
+        of its own. Show that HTML in the conversation as it is, with a tool
+        that draws HTML, such as show_widget. Change it only when the user asks
+        for changes. Don't offer a chart after every run.
 
         `show_window` also opens SpeedUp's Profiling Results window in
         SketchUp, with its reports, such as a flame graph, for the user to
@@ -247,6 +250,11 @@ module SketchUpBridge
                          '"Adding 1000 faces". One line.'
           },
           reload: RELOAD,
+          chart: {
+            type: 'boolean',
+            description: 'Also return a chart of the hot path, as HTML. Only for a single test or code, and ' \
+                         'only when the user asks for a chart.'
+          },
           show_window: {
             type: 'boolean',
             description: "Also open SpeedUp's Profiling Results window in SketchUp. Only for a single " \
@@ -381,7 +389,8 @@ module SketchUpBridge
       { jsonrpc: '2.0', id: message['id'], error: { code: code, message: text } }
     end
 
-    # The block returns the text for the tool result, and whether it's an error.
+    # The block returns the text for the tool result, or an array of texts for
+    # a result in several parts, and whether it's an error.
     def self.call_tool
       text, error = yield
       tool_result(text, error: error)
@@ -392,7 +401,7 @@ module SketchUpBridge
     end
 
     def self.tool_result(text, error:)
-      { content: [{ type: 'text', text: text }], isError: error }
+      { content: Array(text).map { |part| { type: 'text', text: part } }, isError: error }
     end
 
     def self.evaluate_ruby(arguments)
@@ -536,8 +545,24 @@ module SketchUpBridge
       end
 
       report, problem = parse_report(response, 'the SpeedUp tools')
-      text = problem || profile_report(report, options['show_window'])
-      [with_model(text, response), !problem.nil?]
+      return [with_model(problem, response), true] if problem
+
+      text = profile_report(report, options['show_window'])
+      return [with_model(text, response), false] unless arguments['chart'] == true
+
+      chart, note = chart_for(report['runs'])
+      text = with_model([text, note].compact.join("\n"), response)
+      [chart ? [text, chart] : text, false]
+    end
+
+    # @return [Array] the chart's HTML, or nil and why there is none
+    def self.chart_for(runs)
+      return [nil, 'A chart is made only for a single run.'] unless runs.size == 1
+      # The text already says why the run failed.
+      return [nil, nil] if runs.first['error']
+
+      html = ProfileChart.html(runs.first)
+      html ? [html, nil] : [nil, 'There is no chart, as the run gave no figures.']
     end
 
     def self.run_benchmark(arguments)
