@@ -298,14 +298,20 @@ module SketchUpBridge
     end
 
     # @return [Hash] The class's `name`, and each test's `seconds`, one for
-    #   every time the tests ran.
+    #   every time the tests ran, with the `group` and `variant` that the test
+    #   was marked with by SpeedUp's `compare`.
     def self.benchmark_class(klass, repeat)
       times = Hash.new { |hash, test| hash[test] = [] }
       repeat.times do
         # To the microsecond, which keeps the reply short with many repeats.
         klass.benchmark.each { |test, seconds| times[test] << seconds.round(6) }
       end
-      { name: klass.name, tests: times.map { |test, seconds| { test: test.to_s, seconds: seconds } } }
+      tests = times.map do |test, seconds|
+        # Read after the benchmark, which loads the test file again.
+        comparison = klass.respond_to?(:comparison) ? klass.comparison(test) : nil
+        { test: test.to_s, seconds: seconds }.merge(comparison || {})
+      end
+      { name: klass.name, tests: tests }
     rescue StandardError, ScriptError => error
       { name: klass.name, error: "#{error.class}: #{error.message}", backtrace: error.backtrace.first(10) }
     end

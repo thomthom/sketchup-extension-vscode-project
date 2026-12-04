@@ -109,7 +109,7 @@ Tests are named like `PR_Mesh` or `PR_Mesh#profile_subdivide`, with or without t
 The results are text, with the figures. When you ask for a chart, `run_profile` and `run_benchmark` also return one, as HTML, and the agent is told to show it in the conversation as it is. Each chart is the same every time:
 
 - **A profile** of a single run shows the hot path as bars of self time and time in calls, in percent of the run, with the hot spot marked.
-- **A benchmark** shows a bar for the time of each test. With `repeat`, the bar is the median, with a line from the shortest to the longest time.
+- **A benchmark** shows a bar for the time of each test. With `repeat`, the bar is the median, with a line from the shortest to the longest time. When every test is marked with SpeedUp's `compare`, which names its group and its variant, the tests of a group stand side by side, with a color for each variant. That is for up to eight variants; with more, the chart has a bar for each test.
 
 With `show_window`, `run_profile` also opens SpeedUp's Profiling Results window in SketchUp, with its reports, such as the flame graph. That is for a single run only, and the agent is told to use it only when you ask.
 
