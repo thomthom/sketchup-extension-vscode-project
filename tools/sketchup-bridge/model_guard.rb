@@ -72,6 +72,9 @@ module SketchUpBridge
       @model.remove_observer(@tracker) if @tracker && @model.valid?
       @tracker = ChangeTracker.new
       model.add_observer(@tracker)
+      # The tracker's callbacks would otherwise appear in profiles of code that
+      # changes the model. SpeedUp 0.4.0 added SpeedUp.exclude.
+      ::SpeedUp.exclude(ChangeTracker) if defined?(::SpeedUp) && ::SpeedUp.respond_to?(:exclude)
       @model = model
       @replacements = replacements
     end
