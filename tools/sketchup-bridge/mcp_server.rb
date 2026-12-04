@@ -8,6 +8,7 @@
 # or newer on PATH and needs no gems.
 
 require 'json'
+require_relative 'benchmark_chart'
 require_relative 'client'
 require_relative 'profile_chart'
 
@@ -277,9 +278,11 @@ module SketchUpBridge
         Benchmarks time a whole class, so name classes, not single tests. To
         see where the time goes in a test, use run_profile.
 
-        The result is text. When a chart would help, draw one in the
-        conversation from the figures, but ask the user first, or do it when
-        they ask.
+        The result is text. When the user asks for a chart, pass `chart`: the
+        result then also holds the chart, as HTML, in a part of its own. Show
+        that HTML in the conversation as it is, with a tool that draws HTML,
+        such as show_widget. Change it only when the user asks for changes.
+        Don't offer a chart after every run.
 
         #{SPEEDUP_GUARD}
 
@@ -303,6 +306,10 @@ module SketchUpBridge
           repeat: {
             type: 'integer', minimum: 1,
             description: 'How many times to run each test. 1 when omitted.'
+          },
+          chart: {
+            type: 'boolean',
+            description: 'Also return a chart of the times, as HTML. Only when the user asks for a chart.'
           },
           reload: RELOAD,
           discard_model_changes: DISCARD_MODEL_CHANGES,
@@ -575,8 +582,15 @@ module SketchUpBridge
       return [with_model(not_run('Benchmarks'), response), true] if response['model_changed']
 
       report, problem = parse_report(response, 'the SpeedUp tools')
-      text = problem || benchmark_report(report)
-      [with_model(text, response), !problem.nil?]
+      return [with_model(problem, response), true] if problem
+
+      text = benchmark_report(report)
+      return [with_model(text, response), false] unless arguments['chart'] == true
+
+      chart = BenchmarkChart.html(report)
+      return [with_model("#{text}\nThere is no chart, as no test has a time.", response), false] unless chart
+
+      [[with_model(text, response), chart], false]
     end
 
     # Without a folder, the project would be searched, and every PR_*.rb file
@@ -744,10 +758,7 @@ module SketchUpBridge
     def self.times(seconds)
       return duration(seconds.first) if seconds.size == 1
 
-      sorted = seconds.sort
-      middle = sorted.size / 2
-      median = sorted.size.odd? ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
-      "#{duration(median)} (#{duration(sorted.first)} to #{duration(sorted.last)})"
+      "#{duration(BenchmarkChart.median(seconds))} (#{duration(seconds.min)} to #{duration(seconds.max)})"
     end
 
     def self.load_errors(report)
