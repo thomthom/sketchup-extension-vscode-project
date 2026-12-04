@@ -10,8 +10,9 @@ It is a development tool, for use while working on an extension. Nothing here is
 - **SketchUp 2019 or newer.** From SketchUp 2024 the launcher starts the debugger along with the bridge. Older versions don't bundle the `debug` gem that needs, so they are started with the bridge only. SketchUp 2014 to 2018 get the [legacy bridge](#legacy-bridge) instead, which only runs code.
 - **Your extension, loaded by SketchUp when it starts**, from the source folder you work in. The recommended way is [Extension Sources](https://extensions.sketchup.com/extension/a9f18009-29cc-4c43-a0a7-e018e7a6563b/extension-sources): install it from the Extension Warehouse, and add the folder that holds your extension's registration file, such as this project's `src`, in its dialog. Its source code is [on GitHub](https://github.com/thomthom/extension-sources). Any other way of loading the extension works too. The bridge only looks at whether it is loaded.
 - **For `run_tests`: [TestUp](https://github.com/SketchUp/testup-2) 2.6 or newer**, also loaded when SketchUp starts. Install the RBZ from its [Releases page](https://github.com/SketchUp/testup-2/releases). Or clone the repository, set it up from source as TestUp's README describes, and add the clone's `src` folder in Extension Sources.
+- **For `find_profile_tests`, `run_profile` and `run_benchmark`: [SpeedUp](https://github.com/SketchUp/speedup) 0.4.0 or newer**, also loaded when SketchUp starts. Clone the repository, and add the clone's `src` folder in Extension Sources. Profiling also needs ruby-prof, which SpeedUp installs: choose SpeedUp > Setup once in each SketchUp version. It is in the Extensions > Developer menu, or the Extensions menu before SketchUp 2021.1.
 
-When TestUp or the extension isn't loaded, `run_tests` says so, and gives these steps. An agent is told to guide you through them, and to ask before it does anything itself. It may offer to clone a repository. It is told not to edit your Extension Sources list or other SketchUp settings.
+When TestUp, SpeedUp or the extension isn't loaded, the tools say so, and give these steps. An agent is told to guide you through them, and to ask before it does anything itself. It may offer to clone a repository. It is told not to edit your Extension Sources list or other SketchUp settings.
 
 **Trying it before setting up.** The agent can load TestUp or your extension into the running instance with `evaluate_ruby`, for instance `$LOAD_PATH << 'C:/path/to/testup-2/src'; require 'testup'`. That lasts until SketchUp closes, and has to be done again every time. It is for a first try, and no replacement for the setup above.
 
@@ -27,7 +28,7 @@ When TestUp or the extension isn't loaded, `run_tests` says so, and gives these 
 
    The viewport gets an orange frame with the text "AI agent may change this model". See [Whose model it is](#whose-model-it-is).
 
-2. Start your AI agent in the project. Claude Code reads `.mcp.json`, and asks whether to enable the `sketchup-bridge` MCP server. For another agent, register `ruby tools/sketchup-bridge/mcp_server.rb` as an MCP server that runs over stdio, with the project as its working directory. The agent then has two tools: `evaluate_ruby`, and `run_tests` for running TestUp tests.
+2. Start your AI agent in the project. Claude Code reads `.mcp.json`, and asks whether to enable the `sketchup-bridge` MCP server. For another agent, register `ruby tools/sketchup-bridge/mcp_server.rb` as an MCP server that runs over stdio, with the project as its working directory. The agent then has these tools: `evaluate_ruby`, `run_tests` for running TestUp tests, and `find_profile_tests`, `run_profile` and `run_benchmark` for profiling with SpeedUp.
 
 The agent can be started before or after SketchUp. If SketchUp isn't running, the tool reports that instead of failing. So far the bridge has only been used with Claude Code.
 
@@ -73,11 +74,11 @@ The SketchUp instance that the bridge runs in looks like any other, and you can 
 
 **A frame in the viewport, for you.** While the bridge is running, the viewport has a thin orange frame, and one line of text at the top. It is there so that you don't open your own work in that instance by mistake. It is an overlay, named **SketchUp Bridge** in the Overlays panel, and it is added to every model you create or open. You can switch it off there, for instance when it is in the way of what you are testing. It then stays off in the models you create or open afterwards, and comes back the next time SketchUp is started with the bridge. An instance started without `--bridge` never shows it.
 
-**A status line on the frame, for you.** At the bottom of the frame is a second line of text, which says what the agent is doing in SketchUp. While code from the bridge runs, it shows what the agent said the code is for, such as "Checking the face normals of the cube…". SketchUp is frozen for as long as that takes, and this tells you why. Afterwards it shows what ran last, and when: "Finished 14:33: Checking the face normals of the cube". For a test run it names the suite, and afterwards how the tests went: "Finished 14:33: Cube Example tests, 5 passed, 1 failed". When the code raised an error, it says "Failed" in place of "Finished". Code that came with no description shows as "Running code". A text that is wider than the viewport is cut off. With several models open, the line is on the frame of the model the code ran in. It is part of the frame, so switching the frame off switches it off too.
+**A status line on the frame, for you.** At the bottom of the frame is a second line of text, which says what the agent is doing in SketchUp. While code from the bridge runs, it shows what the agent said the code is for, such as "Checking the face normals of the cube…". SketchUp is frozen for as long as that takes, and this tells you why. Afterwards it shows what ran last, and when: "Finished 14:33: Checking the face normals of the cube". For a test run it names the suite, and afterwards how the tests went: "Finished 14:33: Cube Example tests, 5 passed, 1 failed". The SpeedUp tools say what is being profiled or benchmarked, and afterwards how many runs there were. When the code raised an error, it says "Failed" in place of "Finished". Code that came with no description shows as "Running code". A text that is wider than the viewport is cut off. With several models open, the line is on the frame of the model the code ran in. It is part of the frame, so switching the frame off switches it off too.
 
 **A notice in every reply, for the agent.** Every reply says which model is active: its file, or that it hasn't been saved to one, and whether it has unsaved changes.
 
-**A refusal when the model was switched.** When the active model is not the one the previous call left, the bridge doesn't run the code. It replies that the model was switched, and that the user should be asked first. That happens when a model was created, opened or switched to outside the bridge, which is what it looks like when you open a model of your own. Only that one call is refused: the same code runs when it is sent again, so tell the agent to go on if the model is one it may work in. `run_tests` goes on refusing until it is told that the model is accepted. A model that the code itself creates, opens or closes is never refused, so the agent can still work with several models.
+**A refusal when the model was switched.** When the active model is not the one the previous call left, the bridge doesn't run the code. It replies that the model was switched, and that the user should be asked first. That happens when a model was created, opened or switched to outside the bridge, which is what it looks like when you open a model of your own. Only that one call is refused: the same code runs when it is sent again, so tell the agent to go on if the model is one it may work in. `run_tests` goes on refusing until it is told that the model is accepted, and so do `run_profile` and `run_benchmark` for profile tests. A model that the code itself creates, opens or closes is never refused, so the agent can still work with several models.
 
 ## Running TestUp tests
 
@@ -90,10 +91,24 @@ The SketchUp instance that the bridge runs in looks like any other, and you can 
 
 Tests run in the active model, and many start by clearing it. So `run_tests` refuses to run in two cases, and the agent is told to ask you before overriding the refusal:
 
-- **The model has unsaved changes**, unless the only changes since the previous run were made by the tests. Overridden with `discard_model_changes`.
+- **The model has unsaved changes**, unless the only changes since the previous run were made by tests, profile tests or benchmarks. Overridden with `discard_model_changes`.
 - **The model was created, opened or switched to outside the bridge**, even when it has no unsaved changes. A model you opened from a file would be emptied in SketchUp, and saving it after that would lose its contents. Overridden with `accept_switched_model`, once for that model. Unlike `evaluate_ruby`, sending the same call again doesn't override it.
 
 A test that opens a model file, while the current one has unsaved changes, makes SketchUp ask whether to save them. SketchUp is frozen until that is answered. Tests usually close the model first, with `model.close(true)`.
+
+## Profiling with SpeedUp
+
+Three tools work with [SpeedUp](https://github.com/SketchUp/speedup), which profiles Ruby code in SketchUp with ruby-prof. They need SpeedUp 0.4.0 or newer loaded in that instance; see [Prerequisites](#prerequisites). An extension's profile tests are classes derived from `SpeedUp::ProfileTest`, in `PR_*.rb` files, with a `profile_` method for each test.
+
+- **`find_profile_tests`** lists the profile test classes in a folder and its subfolders, and the tests of each. It loads the files to find them.
+- **`run_profile`** profiles profile tests, or Ruby code given in `code`. A single run reports its time per extension, the hot path down to the method that takes the most time itself, what that method calls, and the slowest calls to the SketchUp API, with where they were called from. Several runs report one line each, with the time and the hot spot.
+- **`run_benchmark`** runs every test of profile test classes without profiling them, and reports how long each took. With `repeat`, each test runs that many times, and the result gives the median, the shortest and the longest time.
+
+Tests are named like `PR_Mesh` or `PR_Mesh#profile_subdivide`, with or without their namespace, and with or without the `profile_` prefix. Without names, every class in the folder runs. The test files are loaded again on every run, and `reload` loads the extension's code again, as for `run_tests`. Loading a file again doesn't remove what it no longer defines, so a profile test class or test that you rename or delete is still found, and still runs, until SketchUp is restarted.
+
+The results are text, with the figures. The agent is told to draw a chart of them in the conversation only when you ask for one, or after asking you, and not for every run. With `show_window`, `run_profile` also opens SpeedUp's Profiling Results window in SketchUp, with its reports, such as the flame graph. That is for a single run only, and the agent is told to use it only when you ask.
+
+Profile tests and benchmarks are refused in the same cases as tests, with the same overrides; see [Running TestUp tests](#running-testup-tests). A run of any of these tools, or of `run_tests`, counts as the previous run for the others. Code given to `run_profile` is not refused for unsaved changes, because it runs the way `evaluate_ruby` runs code: at top level, where it can use the local variables of earlier calls. Like `evaluate_ruby`, it is refused once after the model was switched. Its profile begins with the code itself, as when `SpeedUp.profile` is called from the Ruby Console, and its lines show as `(bridge):1` and so on.
 
 ## Legacy bridge
 
@@ -131,17 +146,21 @@ The legacy bridge has been used on Windows only, in SketchUp 2014 and 2018.
 
 ## Files
 
-| File               | Runs in     | Purpose                                                                      |
-| ------------------ | ----------- | ---------------------------------------------------------------------------- |
-| `server.rb`        | SketchUp    | Listens for code and evaluates it                                            |
-| `model_watch.rb`   | SketchUp    | Keeps track of which model is active, for the notice in every reply          |
-| `overlay.rb`       | SketchUp    | The frame in the viewport                                                    |
-| `status.rb`        | SketchUp    | What the frame says the agent is doing, or did last                          |
-| `mcp_server.rb`    | The agent   | Provides the `evaluate_ruby` and `run_tests` tools, through the bridge       |
-| `run_tests.rb`     | SketchUp    | The part of `run_tests` that runs inside SketchUp; loaded again on every run |
-| `client.rb`        | Terminal    | Sends code from the command line; used by `mcp_server.rb`                    |
-| `legacy/server.rb` | SketchUp    | The legacy bridge, for SketchUp 2014 to 2018                                 |
-| `legacy/client.rb` | Terminal    | Sends code to the legacy bridge from the command line                        |
+| File                | Runs in   | Purpose                                                                                  |
+| ------------------- | --------- | ---------------------------------------------------------------------------------------- |
+| `server.rb`         | SketchUp  | Listens for code and evaluates it                                                        |
+| `model_watch.rb`    | SketchUp  | Keeps track of which model is active, for the notice in every reply                      |
+| `overlay.rb`        | SketchUp  | The frame in the viewport                                                                |
+| `status.rb`         | SketchUp  | What the frame says the agent is doing, or did last                                      |
+| `mcp_server.rb`     | The agent | Provides the MCP tools, through the bridge                                               |
+| `run_tests.rb`      | SketchUp  | The part of `run_tests` that runs inside SketchUp; loaded again on every run             |
+| `speedup_runner.rb` | SketchUp  | The part of the SpeedUp tools that runs inside SketchUp; loaded again on every run       |
+| `model_guard.rb`    | SketchUp  | Refuses tests, profile tests and benchmarks in a model that may hold the user's work     |
+| `extension_code.rb` | SketchUp  | Checks that the extension is loaded, and loads its code again for `reload`               |
+| `setup_help.rb`     | SketchUp  | What the tools tell the agent when something they need isn't loaded                      |
+| `client.rb`         | Terminal  | Sends code from the command line; used by `mcp_server.rb`                                |
+| `legacy/server.rb`  | SketchUp  | The legacy bridge, for SketchUp 2014 to 2018                                             |
+| `legacy/client.rb`  | Terminal  | Sends code to the legacy bridge from the command line                                    |
 
 ## Protocol
 
@@ -166,9 +185,9 @@ Sketchup.active_model.entities.size
 
 The frame in the viewport shows that text while the code runs. The line is not part of the code, so the line after it is line 1 in a backtrace. Only the first line of the request is looked at, and it has to start exactly like that. The text is cut off after 80 characters. `client.rb` adds the line for `--description`, and the `evaluate_ruby` tool for its `description`. A bridge from before this was added, in a SketchUp instance that hasn't been restarted since, runs the line as the comment it is. Line numbers in its backtraces are then one too high.
 
-Code that the bridge runs can replace the text shown afterwards, with `SketchUpBridge::Status.outcome = "..."`. The test runner does, to say how the tests went. It isn't shown when the code goes on to raise an error.
+Code that the bridge runs can replace the text shown afterwards, with `SketchUpBridge::Status.outcome = "..."`. The test runner and the SpeedUp tools do, to say how a run went. It isn't shown when the code goes on to raise an error.
 
-`client.rb` prints the result to stdout as before, and the active model to stderr. The `evaluate_ruby` and `run_tests` tools end their result with it.
+`client.rb` prints the result to stdout as before, and the active model to stderr. The MCP tools end every result that comes from SketchUp with it.
 
 Results and output are cut off at 50,000 characters. A connection that hasn't finished sending after 30 seconds is closed.
 
